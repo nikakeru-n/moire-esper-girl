@@ -87,27 +87,23 @@ function getImageCorners(width,height,x,y){
   return [[0,0],[width,0],[width,height],[0,height]]
     .map(([px,py])=>[x+px*c-py*sin,y+px*sin+py*c]);
 }
-// Two opposite bands use all four corner tethers. One band subtracts,
-// while their overlap adds back. Including all four bands would cancel out.
-function appendSelectionBands(attachedCorners,screenCorners){
+// Intersect the complements of the two cutouts. Overlapping exclusions
+// stay excluded rather than canceling each other in a shared even-odd path.
+function clipSelection(attachedCorners,screenCorners){
   for(const [i,j] of [[0,1],[2,3]]){
+    ctx.beginPath();
+    ctx.rect(0,0,w,h);
     ctx.moveTo(...screenCorners[i]);
     ctx.lineTo(...screenCorners[j]);
     ctx.lineTo(...attachedCorners[j]);
     ctx.lineTo(...attachedCorners[i]);
     ctx.closePath();
+    ctx.clip("evenodd");
   }
 }
-function clipSelection(attachedCorners,screenCorners){
-  ctx.beginPath();
-  ctx.rect(0,0,w,h);
-  appendSelectionBands(attachedCorners,screenCorners);
-  ctx.clip("evenodd");
-}
-function drawTransfers(imageCorners,attachedCorners,screenCorners,x,y){
+function drawTransfers(imageCorners,x,y){
   ctx.save();
-  // The copy can land only in a selected region outside the original image.
-  clipSelection(attachedCorners,screenCorners);
+  // Within the shared selection, transfers fill only the area outside the photo.
   ctx.beginPath();
   ctx.rect(0,0,w,h);
   ctx.moveTo(...imageCorners[0]);
@@ -223,12 +219,18 @@ function draw(){
     const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
     const attachedCorners=imageCorners;
     const active=lassoOn&&!locked;
-    if(active){growConnections(imageCorners,screenCorners);drawMirrorField(imageCorners);}
+    ctx.save();
+    if(active){
+      growConnections(imageCorners,screenCorners);
+      // One shared mask also keeps the tiled background out of excluded regions.
+      clipSelection(attachedCorners,screenCorners);
+      drawMirrorField(imageCorners);
+    }
     ctx.save();ctx.imageSmoothingEnabled=false;
-    if(active)clipSelection(attachedCorners,screenCorners);
     ctx.translate(x,y);ctx.rotate(angle);
     ctx.drawImage(photo,0,0,width,height);ctx.restore();
-    if(active)drawTransfers(imageCorners,attachedCorners,screenCorners,x,y);
+    if(active)drawTransfers(imageCorners,x,y);
+    ctx.restore();
     if(lassoOn)drawSelection(imageCorners,attachedCorners,screenCorners);
   }
 }
