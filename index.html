@@ -24,6 +24,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .controls{display:flex;align-items:center;gap:6px;flex:none}
 .bar .lasso{min-width:0;padding:0 9px;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
+.bar .lasso:disabled{opacity:.55;cursor:default}
 .bar .lasso[aria-pressed=true]{background:#423041;border-color:#ffcc99;color:#ffe6ac}
 .bar h1{min-width:0;line-height:1.2;overflow-wrap:anywhere;font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
 .angle{position:relative;isolation:isolate;display:flex;flex:none;padding:2px;border:1px solid #ffffff55;border-radius:28px;background:#161218f5;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -40,7 +41,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 @media(prefers-reduced-motion:reduce){#hint,.angle::before{transition:none}}
 </style></head>
 <body>
-<main id="stage">
+<main id="stage" data-angle="level" data-lasso="off">
   <canvas id="view" role="img" aria-label="エスパー少女の線画" aria-describedby="hint"></canvas>
   <svg id="selection" aria-hidden="true" preserveAspectRatio="none">
     <path class="tether-base" id="tether-base"/><path class="tether-ants" id="tether-ants"/>
@@ -48,7 +49,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
     <path class="selection-base edge-base" id="edge-base"/><path class="selection-ants edge-ants" id="edge-ants"/>
   </svg>
   <p id="status" role="status">画像を読み込み中…</p>
-  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-pressed="true">投げ縄</button></div></header>
+  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-pressed="false" disabled>投げ縄</button></div></header>
   <p id="hint" aria-hidden="true">
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
@@ -63,13 +64,20 @@ const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges=[$("edge-base"),$("edge-ants")];
 const primary=[[0,0],[1,1],[2,2],[3,3]];
 const quarterTurns=[[1,0,0,1],[0,1,-1,0],[-1,0,0,-1],[0,-1,1,0]];
-let transferTurns=[0,1,2,3],lassoOn=true;
+let transferTurns=[0,1,2,3],lassoOn=false;
 let branches=[],previousCorners=null,mirrorField=null;
 const branchPaths=[$("branch-base"),$("branch-ants")];
-$("lasso").addEventListener("click",()=>{
+const lasso=$("lasso");
+function syncLasso(){
+  const active=!locked&&lassoOn;
+  stage.dataset.lasso=active?"on":"off";
+  lasso.disabled=locked;
+  lasso.setAttribute("aria-pressed",String(active));
+}
+lasso.addEventListener("click",()=>{
+  if(locked)return;
   lassoOn=!lassoOn;
-  stage.dataset.lasso=lassoOn?"on":"off";
-  $("lasso").setAttribute("aria-pressed",String(lassoOn));
+  syncLasso();
   previousCorners=null;
   requestDraw();
 });
@@ -231,7 +239,7 @@ function draw(){
     ctx.drawImage(photo,0,0,width,height);ctx.restore();
     if(active)drawTransfers(imageCorners,x,y);
     ctx.restore();
-    if(lassoOn)drawSelection(imageCorners,attachedCorners,screenCorners);
+    if(active)drawSelection(imageCorners,attachedCorners,screenCorners);
   }
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
@@ -277,8 +285,12 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
   if(points.delete(e.pointerId))pinch=null;
 });
 function setAngleMode(horizontal){
-  if(!horizontal&&locked)beginFreeSession();
+  if(!horizontal&&locked){
+    beginFreeSession();
+    lassoOn=true;
+  }else if(horizontal)lassoOn=false;
   locked=horizontal;
+  syncLasso();
   stage.dataset.angle=horizontal?"level":"free";
   angleControl.style.setProperty("--travel",horizontal?"0%":"100%");
   level.setAttribute("aria-pressed",String(horizontal));
