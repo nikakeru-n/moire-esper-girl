@@ -15,11 +15,17 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .tether-ants{stroke:#eee6f2;stroke-width:1;stroke-dasharray:4 4;opacity:.63}
 .edge-base{stroke-width:2.5;opacity:.92}
 .edge-ants{stroke-width:1.25}
+.branch-base{stroke:#21172a;stroke-width:3}
+.branch-ants{stroke:#ffcf99;stroke-width:1.35}
+#stage[data-lasso=off] #selection{display:none}
 #stage[data-angle=free] .selection-ants{animation:selection-march .68s steps(8,end) infinite}
 @keyframes selection-march{to{stroke-dashoffset:-8}}
 @media(prefers-reduced-motion:reduce){#stage[data-angle=free] .selection-ants{animation:none}}
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-.bar h1{font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
+.controls{display:flex;align-items:center;gap:6px;flex:none}
+.bar .lasso{min-width:0;padding:0 9px;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
+.bar .lasso[aria-pressed=true]{background:#423041;border-color:#ffcc99;color:#ffe6ac}
+.bar h1{min-width:0;line-height:1.2;overflow-wrap:anywhere;font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
 .angle{position:relative;isolation:isolate;display:flex;flex:none;padding:2px;border:1px solid #ffffff55;border-radius:28px;background:#161218f5;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
 .angle::before{box-sizing:border-box;content:"";position:absolute;z-index:-1;pointer-events:none;inset:2px auto 2px 2px;width:calc(50% - 2px);border-radius:22px;border:1px solid #fff1cc;background:#ffe6ac;box-shadow:0 0 12px #ffe6ac55;transform:translateX(var(--travel,0%));transition:transform .18s ease-out}
 .angle[data-dragging]::before{transition:none}
@@ -38,10 +44,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
   <canvas id="view" role="img" aria-label="エスパー少女の線画" aria-describedby="hint"></canvas>
   <svg id="selection" aria-hidden="true" preserveAspectRatio="none">
     <path class="tether-base" id="tether-base"/><path class="tether-ants" id="tether-ants"/>
+    <path class="branch-base" id="branch-base"/><path class="selection-ants branch-ants" id="branch-ants"/>
     <path class="selection-base edge-base" id="edge-base"/><path class="selection-ants edge-ants" id="edge-ants"/>
   </svg>
   <p id="status" role="status">画像を読み込み中…</p>
-  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div></header>
+  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-pressed="true">投げ縄</button></div></header>
   <p id="hint" aria-hidden="true">
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
@@ -54,14 +61,20 @@ const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
 const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges=[$("edge-base"),$("edge-ants")];
-// Shuffle the starting corner and direction so both bands still follow actual image edges.
-const cornerOrders=Array.from({length:8},(_,i)=>
-  [0,1,2,3].map(j=>(i%4+(i<4?j:-j)+4)%4));
+const primary=[[0,0],[1,1],[2,2],[3,3]];
 const quarterTurns=[[1,0,0,1],[0,1,-1,0],[-1,0,0,-1],[0,-1,1,0]];
-let freeOrder=0,transferTurns=[0,1,2,3];
-function shuffleCorners(){
-  const next=Math.floor(Math.random()*(cornerOrders.length-1));
-  freeOrder=next>=freeOrder?next+1:next;
+let transferTurns=[0,1,2,3],lassoOn=true;
+let branches=[],previousCorners=null,mirrorField=null;
+const branchPaths=[$("branch-base"),$("branch-ants")];
+$("lasso").addEventListener("click",()=>{
+  lassoOn=!lassoOn;
+  stage.dataset.lasso=lassoOn?"on":"off";
+  $("lasso").setAttribute("aria-pressed",String(lassoOn));
+  previousCorners=null;
+  requestDraw();
+});
+function beginFreeSession(){
+  branches=[];previousCorners=null;mirrorField=null;
   transferTurns=[0,1,2,3];
   for(let i=3;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
@@ -126,9 +139,77 @@ function drawTransfers(imageCorners,attachedCorners,screenCorners,x,y){
   }
   ctx.restore();
 }
+function lineContact(anchor, tip, point, tolerance){
+  const dx=tip[0]-anchor[0],dy=tip[1]-anchor[1],len=Math.hypot(dx,dy);
+  if(len<2*tolerance)return null;
+  const x=point[0]-anchor[0],y=point[1]-anchor[1];
+  return {along:(x*dx+y*dy)/len,len,side:(dx*y-dy*x)/len};
+}
+function touchedLine(anchor,fromTip,tip,fromPoint,point,tolerance){
+  const hit=p=>p&&p.along>tolerance&&p.along<p.len-tolerance;
+  const before=lineContact(anchor,fromTip,fromPoint,tolerance);
+  const now=lineContact(anchor,tip,point,tolerance);
+  if(hit(now)&&Math.abs(now.side)<=tolerance&&(!hit(before)||Math.abs(before.side)>tolerance))return true;
+  if(!before||!now||before.side*now.side>=0)return false;
+  // Estimate the crossing between redraws so a fast turn can still make contact.
+  const t=before.side/(before.side-now.side);
+  const at=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  return hit(lineContact(anchor,at(fromTip,tip),at(fromPoint,point),tolerance));
+}
+function growConnections(imageCorners,screenCorners){
+  const before=previousCorners;
+  previousCorners=imageCorners;
+  if(!before||!imageCorners.some((p,i)=>Math.hypot(p[0]-before[i][0],p[1]-before[i][1])>.02*dpr))return;
+  const lines=[...primary,...branches];
+  const tolerance=7*dpr;
+  for(let j=0;j<4;j++){
+    const point=imageCorners[j];
+    if(Math.max(before[j][0],point[0])<0||Math.min(before[j][0],point[0])>w||
+       Math.max(before[j][1],point[1])<0||Math.min(before[j][1],point[1])>h)continue;
+    for(const [i,k] of lines){
+      if(k===j||primary[i][1]===j||branches.some(([a,b])=>i===a&&j===b))continue;
+      if(touchedLine(screenCorners[i],before[k],imageCorners[k],before[j],point,tolerance))branches.push([i,j]);
+    }
+  }
+}
+function makeMirrorField(){
+  const tile=document.createElement("canvas");tile.width=tile.height=512;
+  const t=tile.getContext("2d",{alpha:false}),size=tile.width/2;
+  const side=Math.floor(Math.min(photo.naturalWidth,photo.naturalHeight)*.58);
+  const sx=Math.round((photo.naturalWidth-side)*(.26+transferTurns[1]*.15));
+  const sy=Math.round((photo.naturalHeight-side)*(.25+transferTurns[0]*.16));
+  const stamp=()=>t.drawImage(photo,sx,sy,side,side,0,0,size,size);
+  t.imageSmoothingEnabled=true;
+  for(let row=0;row<2;row++)for(let col=0;col<2;col++){
+    t.save();
+    t.translate(col*size*2,row*size*2);
+    t.scale(col?-1:1,row?-1:1);
+    stamp();
+    t.beginPath();t.moveTo(0,0);t.lineTo(size,0);t.lineTo(size,size);t.closePath();t.clip();
+    t.transform(0,1,1,0,0,0);stamp();
+    t.restore();
+  }
+  t.fillStyle="rgba(20,13,28,.52)";t.fillRect(0,0,tile.width,tile.height);
+  return ctx.createPattern(tile,"repeat");
+}
+function drawMirrorField(imageCorners){
+  mirrorField??=makeMirrorField();
+  if(!mirrorField)return;
+  const cx=(imageCorners[0][0]+imageCorners[2][0])/2,cy=(imageCorners[0][1]+imageCorners[2][1])/2;
+  const size=clamp(Math.min(w,h)*.62,180*dpr,440*dpr),factor=size/512;
+  const reach=(Math.hypot(w,h)+size*2)/factor;
+  ctx.save();
+  ctx.translate(w/2+(cx-w/2)*.32%size,h/2+(cy-h/2)*.32%size);
+  ctx.rotate(angle+Math.PI/4);ctx.scale(factor,factor);
+  ctx.imageSmoothingEnabled=true;ctx.fillStyle=mirrorField;
+  ctx.fillRect(-reach,-reach,2*reach,2*reach);
+  ctx.restore();
+}
 function drawSelection(imageCorners,attachedCorners,screenCorners){
   const tetherPath=attachedCorners.map((p,i)=>`M${screenCorners[i].join(" ")} L${p.join(" ")}`).join(" ");
   const edgePath=`M${imageCorners.map(p=>p.join(" ")).join(" L")} Z`;
+  const branchPath=locked?"":branches.map(([i,j])=>`M${screenCorners[i].join(" ")} L${imageCorners[j].join(" ")}`).join(" ");
+  for(const p of branchPaths)p.setAttribute("d",branchPath);
   for(const p of tethers)p.setAttribute("d",tetherPath);
   for(const p of edges)p.setAttribute("d",edgePath);
 }
@@ -140,13 +221,15 @@ function draw(){
     const x=Math.round(tx),y=Math.round(ty);
     const imageCorners=getImageCorners(width,height,x,y);
     const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
-    const attachedCorners=locked?imageCorners:cornerOrders[freeOrder].map(i=>imageCorners[i]);
+    const attachedCorners=imageCorners;
+    const active=lassoOn&&!locked;
+    if(active){growConnections(imageCorners,screenCorners);drawMirrorField(imageCorners);}
     ctx.save();ctx.imageSmoothingEnabled=false;
-    if(!locked)clipSelection(attachedCorners,screenCorners);
+    if(active)clipSelection(attachedCorners,screenCorners);
     ctx.translate(x,y);ctx.rotate(angle);
     ctx.drawImage(photo,0,0,width,height);ctx.restore();
-    if(!locked)drawTransfers(imageCorners,attachedCorners,screenCorners,x,y);
-    drawSelection(imageCorners,attachedCorners,screenCorners);
+    if(active)drawTransfers(imageCorners,attachedCorners,screenCorners,x,y);
+    if(lassoOn)drawSelection(imageCorners,attachedCorners,screenCorners);
   }
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
@@ -161,7 +244,7 @@ function resize(){
   if(nw===w&&nh===h&&d===dpr)return;
   tx+=(nw-w)/2;ty+=(nh-h)/2;w=nw;h=nh;dpr=d;canvas.width=w;canvas.height=h;
   selection.setAttribute("viewBox",`0 0 ${w} ${h}`);
-  if(photo&&fitMode)fit();points.clear();pinch=null;requestDraw();
+  if(photo&&fitMode)fit();points.clear();pinch=null;previousCorners=null;requestDraw();
 }
 function rel(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height];}
 function measures(){
@@ -192,7 +275,7 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
   if(points.delete(e.pointerId))pinch=null;
 });
 function setAngleMode(horizontal){
-  if(!horizontal&&locked)shuffleCorners();
+  if(!horizontal&&locked)beginFreeSession();
   locked=horizontal;
   stage.dataset.angle=horizontal?"level":"free";
   angleControl.style.setProperty("--travel",horizontal?"0%":"100%");
