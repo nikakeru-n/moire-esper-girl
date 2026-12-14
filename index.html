@@ -7,6 +7,17 @@
 body{margin:0}
 #stage{position:relative;overflow:hidden;width:100%;height:100vh;height:100dvh;background:#101013}
 canvas{width:100%;height:100%;display:block;touch-action:none}
+#selection{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;color:#fff}
+#selection path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.selection-base{stroke:#17141b}
+.selection-ants{stroke:currentColor;stroke-dasharray:4 4}
+.tether-base{stroke:#17141b;stroke-width:2;opacity:.65}
+.tether-ants{stroke:#eee6f2;stroke-width:1;stroke-dasharray:4 4;opacity:.63}
+.edge-base{stroke-width:2.5;opacity:.92}
+.edge-ants{stroke-width:1.25}
+#stage[data-angle=free] .selection-ants{animation:selection-march .68s steps(8,end) infinite}
+@keyframes selection-march{to{stroke-dashoffset:-8}}
+@media(prefers-reduced-motion:reduce){#stage[data-angle=free] .selection-ants{animation:none}}
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .bar h1{font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
 .angle{position:relative;isolation:isolate;display:flex;flex:none;padding:2px;border:1px solid #ffffff55;border-radius:28px;background:#161218f5;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -25,6 +36,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 <body>
 <main id="stage">
   <canvas id="view" role="img" aria-label="エスパー少女の線画" aria-describedby="hint"></canvas>
+  <svg id="selection" aria-hidden="true" preserveAspectRatio="none">
+    <path class="tether-base" id="tether-base"/><path class="tether-ants" id="tether-ants"/>
+    <path class="selection-base edge-base" id="edge-base"/><path class="selection-ants edge-ants" id="edge-ants"/>
+  </svg>
   <p id="status" role="status">画像を読み込み中…</p>
   <header class="bar"><h1>モアレ: エスパー少女</h1><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div></header>
   <p id="hint" aria-hidden="true">
@@ -38,6 +53,19 @@ const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=ca
 const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$("hint-text");
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
 const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges=[$("edge-base"),$("edge-ants")];
+function drawSelection(){
+  const width=photo.naturalWidth*s,height=photo.naturalHeight*s;
+  const x=Math.round(tx),y=Math.round(ty),c=Math.cos(angle),sin=Math.sin(angle);
+  // Same corner order as the screen anchors, even when rotation crosses them.
+  const imageCorners=[[0,0],[width,0],[width,height],[0,height]]
+    .map(([px,py])=>[x+px*c-py*sin,y+px*sin+py*c]);
+  const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
+  const tetherPath=imageCorners.map((p,i)=>`M${screenCorners[i].join(" ")} L${p.join(" ")}`).join(" ");
+  const edgePath=`M${imageCorners.map(p=>p.join(" ")).join(" L")} Z`;
+  for(const p of tethers)p.setAttribute("d",tetherPath);
+  for(const p of edges)p.setAttribute("d",edgePath);
+}
 function draw(){
   frame=0;
   ctx.fillStyle="#101013";ctx.fillRect(0,0,w,h);
@@ -45,6 +73,7 @@ function draw(){
     ctx.save();ctx.imageSmoothingEnabled=false;
     ctx.translate(Math.round(tx),Math.round(ty));ctx.rotate(angle);
     ctx.drawImage(photo,0,0,photo.naturalWidth*s,photo.naturalHeight*s);ctx.restore();
+    drawSelection();
   }
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
@@ -58,6 +87,7 @@ function resize(){
   const nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));
   if(nw===w&&nh===h&&d===dpr)return;
   tx+=(nw-w)/2;ty+=(nh-h)/2;w=nw;h=nh;dpr=d;canvas.width=w;canvas.height=h;
+  selection.setAttribute("viewBox",`0 0 ${w} ${h}`);
   if(photo&&fitMode)fit();points.clear();pinch=null;requestDraw();
 }
 function rel(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height];}
@@ -90,6 +120,7 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
 });
 function setAngleMode(horizontal){
   locked=horizontal;
+  stage.dataset.angle=horizontal?"level":"free";
   angleControl.style.setProperty("--travel",horizontal?"0%":"100%");
   level.setAttribute("aria-pressed",String(horizontal));
   free.setAttribute("aria-pressed",String(!horizontal));
