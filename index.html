@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>モアレ: エスパー少女</title><meta name="description" content="再圧縮せず、拡大率で変化する線の干渉模様を観察するビューア。">
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101013;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+#stage{position:relative;overflow:hidden;width:100%;height:100vh;height:100dvh;background:#101013}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.bar h1{font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
+.angle{position:relative;isolation:isolate;display:flex;flex:none;padding:2px;border:1px solid #ffffff55;border-radius:28px;background:#161218f5;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.angle::before{box-sizing:border-box;content:"";position:absolute;z-index:-1;pointer-events:none;inset:2px auto 2px 2px;width:calc(50% - 2px);border-radius:22px;border:1px solid #fff1cc;background:#ffe6ac;box-shadow:0 0 12px #ffe6ac55;transform:translateX(var(--travel,0%));transition:transform .18s ease-out}
+.angle[data-dragging]::before{transition:none}
+.bar button{pointer-events:auto;touch-action:none;min-height:44px;min-width:50px;padding:0 10px;font:inherit;font-size:.875rem;font-weight:650;border:1px solid transparent;border-radius:22px;background:transparent;color:#e7dce7;cursor:pointer;white-space:nowrap}
+.angle:not([data-dragging]) button[aria-pressed=true],.angle[data-dragging=level] #level,.angle[data-dragging=free] #free{color:#21151a;font-weight:800}
+.bar button:focus-visible{outline:2px solid #ffb4a4;outline-offset:3px}
+#status{margin:0;position:absolute;left:16px;right:16px;top:max(16px,env(safe-area-inset-top));text-align:center;pointer-events:none}
+#status:not(:empty){background:#242127e8;padding:10px;border-radius:10px}
+#hint{position:absolute;bottom:max(26px,calc(env(safe-area-inset-bottom) + 16px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;white-space:nowrap;margin:0;padding:10px 16px;color:#fff;background:#121014ec;border:1px solid #ffffff4a;border-radius:48px;box-shadow:0 3px 18px #0007;font-size:.9375rem;font-weight:650;pointer-events:none;opacity:0;transition:opacity .25s ease}
+#hint.is-visible{opacity:1}
+#hint svg{width:26px;height:26px;flex:none}
+@media(prefers-reduced-motion:reduce){#hint,.angle::before{transition:none}}
+</style></head>
+<body>
+<main id="stage">
+  <canvas id="view" role="img" aria-label="エスパー少女の線画" aria-describedby="hint"></canvas>
+  <p id="status" role="status">画像を読み込み中…</p>
+  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div></header>
+  <p id="hint" aria-hidden="true">
+    <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
+    <span id="hint-text">2本指で拡大・縮小</span>
+  </p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=canvas.getContext("2d",{alpha:false}),hint=$("hint"),status=$("status");
+const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$("hint-text");
+let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
+const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function draw(){
+  frame=0;
+  ctx.fillStyle="#101013";ctx.fillRect(0,0,w,h);
+  if(photo){
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.translate(Math.round(tx),Math.round(ty));ctx.rotate(angle);
+    ctx.drawImage(photo,0,0,photo.naturalWidth*s,photo.naturalHeight*s);ctx.restore();
+  }
+}
+function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
+function fit(){
+  const pad=Math.round(4*dpr);
+  s=Math.max(.01,Math.min((w-2*pad)/photo.naturalWidth,(h-2*pad)/photo.naturalHeight));
+  tx=(w-photo.naturalWidth*s)/2;ty=(h-photo.naturalHeight*s)/2;
+}
+function resize(){
+  const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;
+  const nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));
+  if(nw===w&&nh===h&&d===dpr)return;
+  tx+=(nw-w)/2;ty+=(nh-h)/2;w=nw;h=nh;dpr=d;canvas.width=w;canvas.height=h;
+  if(photo&&fitMode)fit();points.clear();pinch=null;requestDraw();
+}
+function rel(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height];}
+function measures(){
+  const [a,b]=points.values();
+  return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1])),a:Math.atan2(b[1]-a[1],b[0]-a[0])};
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(!photo||e.pointerType!=="touch"||points.size>=2)return;
+  canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,rel(e));
+  if(points.size===2)pinch={...measures(),s,tx,ty,angle};
+});
+canvas.addEventListener("pointermove",e=>{
+  if(!points.has(e.pointerId))return;
+  const before=points.get(e.pointerId),after=rel(e);points.set(e.pointerId,after);
+  if(points.size===1){fitMode=false;tx+=after[0]-before[0];ty+=after[1]-before[1];requestDraw();return;}
+  if(!pinch)return;
+  const next=measures(),scale=clamp(pinch.s*next.d/pinch.d,.01,5);
+  const delta=locked?0:Math.atan2(Math.sin(next.a-pinch.a),Math.cos(next.a-pinch.a));
+  const factor=scale/pinch.s,c=Math.cos(delta),sn=Math.sin(delta);
+  const dx=pinch.x-pinch.tx,dy=pinch.y-pinch.ty;
+  const noticeable=Math.abs(next.d-pinch.d)>=2*dpr||Math.abs(delta)>.025;
+  fitMode=false;
+  tx=next.x-(dx*c-dy*sn)*factor;ty=next.y-(dx*sn+dy*c)*factor;s=scale;angle=pinch.angle+delta;
+  if(noticeable){hint.classList.remove("is-visible");hint.setAttribute("aria-hidden","true");}
+  requestDraw();
+});
+for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,e=>{
+  if(points.delete(e.pointerId))pinch=null;
+});
+function setAngleMode(horizontal){
+  locked=horizontal;
+  angleControl.style.setProperty("--travel",horizontal?"0%":"100%");
+  level.setAttribute("aria-pressed",String(horizontal));
+  free.setAttribute("aria-pressed",String(!horizontal));
+  hintText.textContent=horizontal?"2本指で拡大・縮小":"2本指で拡大・縮小・回転";
+  if(horizontal&&angle!==0){
+    if(photo){
+      const x=photo.naturalWidth*s/2,y=photo.naturalHeight*s/2;
+      const c=Math.cos(angle),sn=Math.sin(angle);
+      tx+=x*c-y*sn-x;ty+=x*sn+y*c-y;
+    }
+    angle=0;
+    requestDraw();
+  }
+  if(points.size===2)pinch={...measures(),s,tx,ty,angle};
+}
+level.addEventListener("click",()=>setAngleMode(true));
+free.addEventListener("click",()=>setAngleMode(false));
+let angleDrag=null;
+function anglePosition(x){
+  const r=angleControl.getBoundingClientRect();
+  return clamp((x-r.left-r.width/4)/(r.width/2),0,1);
+}
+angleControl.addEventListener("pointerdown",e=>{
+  if(angleDrag||!e.isPrimary||e.button!==0)return;
+  angleDrag={id:e.pointerId,x:e.clientX,dragging:false};
+});
+angleControl.addEventListener("pointermove",e=>{
+  if(angleDrag?.id!==e.pointerId)return;
+  if(!angleDrag.dragging){
+    if(Math.abs(e.clientX-angleDrag.x)<6)return;
+    angleDrag.dragging=true;
+    angleControl.setPointerCapture(e.pointerId);
+  }
+  const offset=anglePosition(e.clientX);
+  angleControl.dataset.dragging=offset<.5?"level":"free";
+  angleControl.style.setProperty("--travel",`${offset*100}%`);
+});
+function finishAngleDrag(e){
+  if(angleDrag?.id!==e.pointerId)return;
+  const wasDragging=angleDrag.dragging;
+  angleDrag=null;
+  if(!wasDragging)return;
+  delete angleControl.dataset.dragging;
+  if(e.type==="pointerup")setAngleMode(anglePosition(e.clientX)<.5);
+  else angleControl.style.setProperty("--travel",locked?"0%":"100%");
+}
+window.addEventListener("pointerup",finishAngleDrag);
+window.addEventListener("pointercancel",finishAngleDrag);
+angleControl.addEventListener("lostpointercapture",e=>{
+  if(e.target===angleControl)finishAngleDrag(e);
+});
+new ResizeObserver(resize).observe(stage);window.addEventListener("resize",resize);resize();
+const img=new Image();
+img.onload=()=>{photo=img;status.textContent="";fit();hint.classList.add("is-visible");hint.removeAttribute("aria-hidden");requestDraw();};
+img.onerror=()=>{status.textContent="画像を読み込めませんでした。ページを開き直してください。";};
+img.src="./source.jpg";
+</script>
+</body></html>
