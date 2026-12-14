@@ -54,14 +54,36 @@ const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
 const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges=[$("edge-base"),$("edge-ants")];
-function drawSelection(){
-  const width=photo.naturalWidth*s,height=photo.naturalHeight*s;
-  const x=Math.round(tx),y=Math.round(ty),c=Math.cos(angle),sin=Math.sin(angle);
+// Shuffle the starting corner and direction so both bands still follow actual image edges.
+const cornerOrders=Array.from({length:8},(_,i)=>
+  [0,1,2,3].map(j=>(i%4+(i<4?j:-j)+4)%4));
+let freeOrder=0;
+function shuffleCorners(){
+  const next=Math.floor(Math.random()*(cornerOrders.length-1));
+  freeOrder=next>=freeOrder?next+1:next;
+}
+function getImageCorners(width,height,x,y){
+  const c=Math.cos(angle),sin=Math.sin(angle);
   // Same corner order as the screen anchors, even when rotation crosses them.
-  const imageCorners=[[0,0],[width,0],[width,height],[0,height]]
+  return [[0,0],[width,0],[width,height],[0,height]]
     .map(([px,py])=>[x+px*c-py*sin,y+px*sin+py*c]);
-  const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
-  const tetherPath=imageCorners.map((p,i)=>`M${screenCorners[i].join(" ")} L${p.join(" ")}`).join(" ");
+}
+// Two opposite bands use all four corner tethers. One band subtracts,
+// while their overlap adds back. Including all four bands would cancel out.
+function clipSelection(attachedCorners,screenCorners){
+  ctx.beginPath();
+  ctx.rect(0,0,w,h);
+  for(const [i,j] of [[0,1],[2,3]]){
+    ctx.moveTo(...screenCorners[i]);
+    ctx.lineTo(...screenCorners[j]);
+    ctx.lineTo(...attachedCorners[j]);
+    ctx.lineTo(...attachedCorners[i]);
+    ctx.closePath();
+  }
+  ctx.clip("evenodd");
+}
+function drawSelection(imageCorners,attachedCorners,screenCorners){
+  const tetherPath=attachedCorners.map((p,i)=>`M${screenCorners[i].join(" ")} L${p.join(" ")}`).join(" ");
   const edgePath=`M${imageCorners.map(p=>p.join(" ")).join(" L")} Z`;
   for(const p of tethers)p.setAttribute("d",tetherPath);
   for(const p of edges)p.setAttribute("d",edgePath);
@@ -70,10 +92,16 @@ function draw(){
   frame=0;
   ctx.fillStyle="#101013";ctx.fillRect(0,0,w,h);
   if(photo){
+    const width=photo.naturalWidth*s,height=photo.naturalHeight*s;
+    const x=Math.round(tx),y=Math.round(ty);
+    const imageCorners=getImageCorners(width,height,x,y);
+    const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
+    const attachedCorners=locked?imageCorners:cornerOrders[freeOrder].map(i=>imageCorners[i]);
     ctx.save();ctx.imageSmoothingEnabled=false;
-    ctx.translate(Math.round(tx),Math.round(ty));ctx.rotate(angle);
-    ctx.drawImage(photo,0,0,photo.naturalWidth*s,photo.naturalHeight*s);ctx.restore();
-    drawSelection();
+    if(!locked)clipSelection(attachedCorners,screenCorners);
+    ctx.translate(x,y);ctx.rotate(angle);
+    ctx.drawImage(photo,0,0,width,height);ctx.restore();
+    drawSelection(imageCorners,attachedCorners,screenCorners);
   }
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
@@ -119,6 +147,7 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
   if(points.delete(e.pointerId))pinch=null;
 });
 function setAngleMode(horizontal){
+  if(!horizontal&&locked)shuffleCorners();
   locked=horizontal;
   stage.dataset.angle=horizontal?"level":"free";
   angleControl.style.setProperty("--travel",horizontal?"0%":"100%");
@@ -132,8 +161,8 @@ function setAngleMode(horizontal){
       tx+=x*c-y*sn-x;ty+=x*sn+y*c-y;
     }
     angle=0;
-    requestDraw();
   }
+  requestDraw();
   if(points.size===2)pinch={...measures(),s,tx,ty,angle};
 }
 level.addEventListener("click",()=>setAngleMode(true));
