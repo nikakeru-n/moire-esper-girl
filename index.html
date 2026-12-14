@@ -57,10 +57,16 @@ const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges
 // Shuffle the starting corner and direction so both bands still follow actual image edges.
 const cornerOrders=Array.from({length:8},(_,i)=>
   [0,1,2,3].map(j=>(i%4+(i<4?j:-j)+4)%4));
-let freeOrder=0;
+const quarterTurns=[[1,0,0,1],[0,1,-1,0],[-1,0,0,-1],[0,-1,1,0]];
+let freeOrder=0,transferTurns=[0,1,2,3];
 function shuffleCorners(){
   const next=Math.floor(Math.random()*(cornerOrders.length-1));
   freeOrder=next>=freeOrder?next+1:next;
+  transferTurns=[0,1,2,3];
+  for(let i=3;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [transferTurns[i],transferTurns[j]]=[transferTurns[j],transferTurns[i]];
+  }
 }
 function getImageCorners(width,height,x,y){
   const c=Math.cos(angle),sin=Math.sin(angle);
@@ -70,9 +76,7 @@ function getImageCorners(width,height,x,y){
 }
 // Two opposite bands use all four corner tethers. One band subtracts,
 // while their overlap adds back. Including all four bands would cancel out.
-function clipSelection(attachedCorners,screenCorners){
-  ctx.beginPath();
-  ctx.rect(0,0,w,h);
+function appendSelectionBands(attachedCorners,screenCorners){
   for(const [i,j] of [[0,1],[2,3]]){
     ctx.moveTo(...screenCorners[i]);
     ctx.lineTo(...screenCorners[j]);
@@ -80,7 +84,47 @@ function clipSelection(attachedCorners,screenCorners){
     ctx.lineTo(...attachedCorners[i]);
     ctx.closePath();
   }
+}
+function clipSelection(attachedCorners,screenCorners){
+  ctx.beginPath();
+  ctx.rect(0,0,w,h);
+  appendSelectionBands(attachedCorners,screenCorners);
   ctx.clip("evenodd");
+}
+function drawTransfers(imageCorners,attachedCorners,screenCorners,x,y){
+  ctx.save();
+  // The copy can land only in a selected region outside the original image.
+  clipSelection(attachedCorners,screenCorners);
+  ctx.beginPath();
+  ctx.rect(0,0,w,h);
+  ctx.moveTo(...imageCorners[0]);
+  for(let i=1;i<4;i++)ctx.lineTo(...imageCorners[i]);
+  ctx.closePath();
+  ctx.clip("evenodd");
+  ctx.globalAlpha=.47;
+  ctx.imageSmoothingEnabled=false;
+  const pw=photo.naturalWidth,ph=photo.naturalHeight;
+  const sw=Math.ceil(pw*.36),sh=Math.ceil(ph*.36);
+  const insetX=Math.round(pw*.14),insetY=Math.round(ph*.14);
+  const strips=[[0,0,pw,sh,0,insetY],[pw-sw,0,sw,ph,-insetX,0],
+    [0,ph-sh,pw,sh,0,-insetY],[0,0,sw,ph,insetX,0]];
+  const cx=(imageCorners[0][0]+imageCorners[2][0])/2;
+  const cy=(imageCorners[0][1]+imageCorners[2][1])/2;
+  for(let i=0;i<4;i++){
+    const [ax,ay]=imageCorners[i],[bx,by]=imageCorners[(i+1)%4];
+    const len=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/len,uy=(by-ay)/len;
+    // The edge reflects a rotated strip sampled slightly inside the source image.
+    const m=2*ux*ux-1,n=2*ux*uy,q=2*uy*uy-1;
+    ctx.save();
+    ctx.transform(m,n,n,q,ax-m*ax-n*ay,ay-n*ax-q*ay);
+    const turn=transferTurns[i];
+    ctx.translate(cx,cy);ctx.transform(...quarterTurns[turn],0,0);ctx.translate(-cx,-cy);
+    ctx.translate(x,y);ctx.rotate(angle);
+    const [dx,dy,dw,dh,ix,iy]=strips[(i-turn+4)%4];
+    ctx.drawImage(photo,dx+ix,dy+iy,dw,dh,dx*s,dy*s,dw*s,dh*s);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 function drawSelection(imageCorners,attachedCorners,screenCorners){
   const tetherPath=attachedCorners.map((p,i)=>`M${screenCorners[i].join(" ")} L${p.join(" ")}`).join(" ");
@@ -101,6 +145,7 @@ function draw(){
     if(!locked)clipSelection(attachedCorners,screenCorners);
     ctx.translate(x,y);ctx.rotate(angle);
     ctx.drawImage(photo,0,0,width,height);ctx.restore();
+    if(!locked)drawTransfers(imageCorners,attachedCorners,screenCorners,x,y);
     drawSelection(imageCorners,attachedCorners,screenCorners);
   }
 }
