@@ -23,7 +23,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 @media(prefers-reduced-motion:reduce){#stage[data-angle=free] .selection-ants{animation:none}}
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .controls{display:flex;align-items:center;gap:6px;flex:none}
-.bar .lasso{min-width:0;padding:0 9px;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
+.bar .lasso{display:grid;place-items:center;min-width:44px;padding:0;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
+.bar .lasso svg{display:block;width:23px;height:23px;pointer-events:none}
 .bar .lasso:disabled{opacity:.55;cursor:default}
 .bar .lasso[aria-pressed=true]{background:#423041;border-color:#ffcc99;color:#ffe6ac}
 .bar h1{min-width:0;line-height:1.2;overflow-wrap:anywhere;font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
@@ -49,7 +50,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
     <path class="selection-base edge-base" id="edge-base"/><path class="selection-ants edge-ants" id="edge-ants"/>
   </svg>
   <p id="status" role="status">画像を読み込み中…</p>
-  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-pressed="false" disabled>投げ縄</button></div></header>
+  <header class="bar"><h1>モアレ: エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-label="投げ縄" title="投げ縄" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7.8 15.1c-3.9-1-5.5-3.1-4.7-5.5 1-3.2 6-5.3 10.6-4.7 4.2.5 6.2 2.4 5.8 4.9-.5 2.8-4.6 5.1-9 5.4-1.1.1-1.8-.3-1.6-1.1.3-1 1.6-1 2 .1.5 1.2-.8 3.1-2 4.2-.7.7-.2 1.8 1 1.7l7-.8"/></svg></button></div></header>
   <p id="hint" aria-hidden="true">
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
@@ -95,19 +96,36 @@ function getImageCorners(width,height,x,y){
   return [[0,0],[width,0],[width,height],[0,height]]
     .map(([px,py])=>[x+px*c-py*sin,y+px*sin+py*c]);
 }
-// Intersect the complements of the two cutouts. Overlapping exclusions
-// stay excluded rather than canceling each other in a shared even-odd path.
-function clipSelection(attachedCorners,screenCorners){
-  for(const [i,j] of [[0,1],[2,3]]){
-    ctx.beginPath();
-    ctx.rect(0,0,w,h);
-    ctx.moveTo(...screenCorners[i]);
-    ctx.lineTo(...screenCorners[j]);
-    ctx.lineTo(...attachedCorners[j]);
-    ctx.lineTo(...attachedCorners[i]);
-    ctx.closePath();
-    ctx.clip("evenodd");
+// Every outline uses only existing guide lines, the screen border, or
+// the image perimeter. The even-odd clip resolves their intersections
+// locally: each resulting cell gets its own overlap parity.
+function selectionRegions(attachedCorners,screenCorners){
+  const regions=[[0,1],[2,3]].map(([i,j])=>[
+    screenCorners[i],screenCorners[j],attachedCorners[j],attachedCorners[i]
+  ]);
+  for(const [anchor,tip] of branches){
+    const route=[screenCorners[anchor],attachedCorners[anchor]];
+    const steps=(tip-anchor+4)%4;
+    // Follow the shorter rim route, never cut across the image with an
+    // invisible diagonal. Opposite corners take a fixed rim direction.
+    const direction=steps===3?-1:1;
+    for(let corner=anchor;corner!==tip;){
+      corner=(corner+direction+4)%4;
+      route.push(attachedCorners[corner]);
+    }
+    regions.push(route);
   }
+  return regions;
+}
+function clipSelection(attachedCorners,screenCorners){
+  ctx.beginPath();
+  ctx.rect(0,0,w,h);
+  for(const region of selectionRegions(attachedCorners,screenCorners)){
+    ctx.moveTo(...region[0]);
+    for(const point of region.slice(1))ctx.lineTo(...point);
+    ctx.closePath();
+  }
+  ctx.clip("evenodd");
 }
 function drawTransfers(imageCorners,x,y){
   ctx.save();
