@@ -64,7 +64,7 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
     <span id="hint-text">2本指で拡大・縮小</span>
   </p>
   <audio id="bgm" src="./graphite-orbit.mp3" preload="auto" loop playsinline></audio>
-  <button id="bgm-toggle" type="button" aria-label="BGM" title="BGMを再生" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18V6l9-2v12M10 18c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Zm9-2c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Z"/><path class="mute" d="m4 4 16 16"/></svg></button>
+  <button id="bgm-toggle" type="button" aria-label="BGM" title="BGMをオフにする" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18V6l9-2v12M10 18c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Zm9-2c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Z"/><path class="mute" d="m4 4 16 16"/></svg></button>
 </main>
 <script>
 "use strict";
@@ -72,9 +72,8 @@ const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=ca
 const bgm=$("bgm"),bgmToggle=$("bgm-toggle");
 let bgmEnabled=true;
 function syncBgm(){
-  const playing=!bgm.paused;
-  bgmToggle.setAttribute("aria-pressed",String(playing));
-  bgmToggle.title=playing?"BGMを停止":"BGMを再生";
+  bgmToggle.setAttribute("aria-pressed",String(bgmEnabled));
+  bgmToggle.title=bgmEnabled?"BGMをオフにする":"BGMをオンにする";
 }
 function playBgm(){
   if(!bgmEnabled||document.hidden||!bgm.paused)return;
@@ -83,8 +82,10 @@ function playBgm(){
 }
 for(const event of ["play","pause","error"])bgm.addEventListener(event,syncBgm);
 bgmToggle.addEventListener("click",()=>{
-  if(bgm.paused){bgmEnabled=true;playBgm();}
-  else{bgmEnabled=false;bgm.pause();}
+  bgmEnabled=!bgmEnabled;
+  syncBgm();
+  if(bgmEnabled)playBgm();
+  else bgm.pause();
 });
 function unlockBgm(event){
   if(!bgmToggle.contains(event.target))playBgm();
