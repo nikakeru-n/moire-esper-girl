@@ -48,6 +48,7 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
 #bgm-toggle:focus-visible{outline:2px solid #ffe6ac;outline-offset:3px}
 #bgm-toggle svg{width:21px;height:21px;pointer-events:none}
 #bgm-toggle[aria-pressed=true] .mute{display:none}
+#bgm-hint{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 50px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 9px);margin:0;padding:4px 8px;border-radius:8px;background:#161218e8;color:#e7dce7;font-size:.75rem;pointer-events:none}
 </style></head>
 <body>
 <main id="stage" data-angle="level" data-lasso="off">
@@ -64,12 +65,13 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
     <span id="hint-text">2本指で拡大・縮小</span>
   </p>
   <audio id="bgm" src="./graphite-orbit.mp3" preload="auto" loop playsinline></audio>
+  <p id="bgm-hint" hidden>画面をタップするとBGMが流れます</p>
   <button id="bgm-toggle" type="button" aria-label="BGM" title="BGMをオフにする" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18V6l9-2v12M10 18c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Zm9-2c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Z"/><path class="mute" d="m4 4 16 16"/></svg></button>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=canvas.getContext("2d",{alpha:false}),hint=$("hint"),status=$("status");
-const bgm=$("bgm"),bgmToggle=$("bgm-toggle");
+const bgm=$("bgm"),bgmToggle=$("bgm-toggle"),bgmHint=$("bgm-hint");
 let bgmEnabled=true;
 function syncBgm(){
   bgmToggle.setAttribute("aria-pressed",String(bgmEnabled));
@@ -78,15 +80,20 @@ function syncBgm(){
 function playBgm(){
   if(!bgmEnabled||document.hidden||!bgm.paused)return;
   // Sound may require a gesture; the document handlers below retry on interaction.
-  bgm.play().catch(syncBgm);
+  bgm.play().then(()=>{bgmHint.hidden=true;}).catch(error=>{
+    if(error.name==="NotAllowedError"&&bgmEnabled&&!document.hidden)bgmHint.hidden=false;
+  });
 }
 for(const event of ["play","pause","error"])bgm.addEventListener(event,syncBgm);
 bgmToggle.addEventListener("click",()=>{
   bgmEnabled=!bgmEnabled;
   syncBgm();
   if(bgmEnabled)playBgm();
-  else bgm.pause();
+  else{bgmHint.hidden=true;bgm.pause();}
 });
+// Use a direct image gesture as well as the page-wide fallback.
+canvas.addEventListener("click",playBgm);
+canvas.addEventListener("touchend",playBgm,{passive:true});
 function unlockBgm(event){
   if(!bgmToggle.contains(event.target))playBgm();
 }
