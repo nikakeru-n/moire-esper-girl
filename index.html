@@ -297,7 +297,7 @@ function advanceSpin(now){
   const mx=photo.naturalWidth/2,my=photo.naturalHeight/2;
   const cx=tx+s*(mx*Math.cos(angle)-my*Math.sin(angle));
   const cy=ty+s*(mx*Math.sin(angle)+my*Math.cos(angle));
-  const phase=TAU*spin.seconds/15;
+  const phase=TAU*spin.seconds/20;
   const swell=(1-Math.cos(phase))/2;
   // Treat the size at the moment of tapping as the largest size.
   const end=Math.max(.01,spin.base/1.38);
