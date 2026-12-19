@@ -64,7 +64,7 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
   </p>
-  <audio id="bgm" src="./graphite-orbit.mp3" preload="auto" loop playsinline></audio>
+  <audio id="bgm" src="./graphite-orbit.mp3" preload="none" loop playsinline></audio>
   <p id="bgm-hint" hidden>画面をタップするとBGMが流れます</p>
   <button id="bgm-toggle" type="button" aria-label="BGM" title="BGMをオフにする" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18V6l9-2v12M10 18c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Zm9-2c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Z"/><path class="mute" d="m4 4 16 16"/></svg></button>
 </main>
@@ -72,26 +72,87 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
 "use strict";
 const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=canvas.getContext("2d",{alpha:false}),hint=$("hint"),status=$("status");
 const bgm=$("bgm"),bgmToggle=$("bgm-toggle"),bgmHint=$("bgm-hint");
-let bgmEnabled=true;
+const MusicContext=window.AudioContext||window.webkitAudioContext;
+let bgmEnabled=true,bgmContext=null,bgmBuffer=null,bgmLoad=null,bgmSource=null;
+let bgmOffset=0,bgmFallback=!MusicContext;
 function syncBgm(){
   bgmToggle.setAttribute("aria-pressed",String(bgmEnabled));
   bgmToggle.title=bgmEnabled?"BGMをオフにする":"BGMをオンにする";
 }
-function playBgm(){
-  if(!bgmEnabled||document.hidden||!bgm.paused)return;
-  // Sound may require a gesture; the document handlers below retry on interaction.
+function playbackHint(){
+  if(bgmEnabled&&!document.hidden)bgmHint.hidden=false;
+}
+function startBgmBuffer(){
+  const ctx=bgmContext;
+  if(!bgmEnabled||document.hidden||bgmSource||!bgmBuffer||ctx.state!=="running")return;
+  const node=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime;
+  const loopLength=Math.min(38,bgmBuffer.duration);
+  node.buffer=bgmBuffer;
+  node.loop=true;
+  node.loopStart=0;
+  node.loopEnd=loopLength;
+  node.connect(gain).connect(ctx.destination);
+  gain.gain.setValueAtTime(0,start);
+  gain.gain.linearRampToValueAtTime(1,start+.045);
+  node.start(start,bgmOffset%loopLength);
+  bgmSource={node,gain,start,loopLength};
+  node.onended=()=>{node.disconnect();gain.disconnect();};
+  bgmHint.hidden=true;
+}
+function playFallback(){
+  if(!bgm.paused)return;
   bgm.play().then(()=>{bgmHint.hidden=true;}).catch(error=>{
-    if(error.name==="NotAllowedError"&&bgmEnabled&&!document.hidden)bgmHint.hidden=false;
+    if(error.name==="NotAllowedError")playbackHint();
   });
 }
-for(const event of ["play","pause","error"])bgm.addEventListener(event,syncBgm);
+function playBgm(){
+  if(!bgmEnabled||document.hidden)return;
+  if(bgmFallback){playFallback();return;}
+  try{
+    if(!bgmContext){
+      bgmContext=new MusicContext();
+      bgmContext.addEventListener("statechange", startBgmBuffer);
+    }
+    const ctx=bgmContext;
+    if(ctx.state!=="running"){
+      playbackHint();
+      ctx.resume().then(startBgmBuffer).catch(playbackHint);
+    }
+    if(!bgmLoad){
+      const get=url=>fetch(url).then(response=>{
+        if(!response.ok)throw Error("BGM unavailable");
+        return response.arrayBuffer();
+      }).then(bytes=>ctx.decodeAudioData(bytes));
+      bgmLoad=get("./graphite-orbit.flac").catch(()=>get("./graphite-orbit.mp3"))
+        .then(buffer=>{bgmBuffer=buffer;startBgmBuffer();})
+        .catch(()=>{bgmFallback=true;if(bgmEnabled&&!document.hidden)playFallback();});
+    }
+    startBgmBuffer();
+  }catch{
+    bgmFallback=true;
+    playFallback();
+  }
+}
+function pauseBgm(){
+  if(bgmSource){
+    const {node,gain,start,loopLength}=bgmSource,now=bgmContext.currentTime;
+    bgmSource=null;
+    bgmOffset=(bgmOffset+Math.max(0,now-start))%loopLength;
+    if(bgmContext.state==="running"&&!document.hidden){
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value,now);
+      gain.gain.linearRampToValueAtTime(0,now+.045);
+      node.stop(now+.05);
+    }else node.stop();
+  }
+  bgm.pause();
+}
 bgmToggle.addEventListener("click",()=>{
   bgmEnabled=!bgmEnabled;
   syncBgm();
   if(bgmEnabled)playBgm();
-  else{bgmHint.hidden=true;bgm.pause();}
+  else{bgmHint.hidden=true;pauseBgm();}
 });
-// Use a direct image gesture as well as the page-wide fallback.
 canvas.addEventListener("click",playBgm);
 canvas.addEventListener("touchend",playBgm,{passive:true});
 function unlockBgm(event){
@@ -101,10 +162,10 @@ for(const event of ["pointerup","touchend","click","keydown"]){
   document.addEventListener(event,unlockBgm,{capture:true,passive:true});
 }
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden)bgm.pause();
+  if(document.hidden)pauseBgm();
   else playBgm();
 });
-window.addEventListener("pagehide",()=>bgm.pause());
+window.addEventListener("pagehide",pauseBgm);
 window.addEventListener("pageshow",playBgm);
 playBgm();
 const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$("hint-text");
