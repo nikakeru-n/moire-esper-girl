@@ -23,10 +23,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 @media(prefers-reduced-motion:reduce){#stage[data-angle=free] .selection-ants{animation:none}}
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .controls{display:flex;align-items:center;gap:6px;flex:none}
-.bar .lasso{display:grid;place-items:center;min-width:44px;padding:0;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
-.bar .lasso svg{display:block;width:23px;height:23px;pointer-events:none}
+.bar .lasso,.bar .auto-spin{display:grid;place-items:center;min-width:44px;padding:0;background:#161218f5;border-color:#ffffff55;color:#e7dce7}
+.bar .lasso svg,.bar .auto-spin svg{display:block;width:23px;height:23px;pointer-events:none}
 .bar .lasso:disabled{opacity:.55;cursor:default}
-.bar .lasso[aria-pressed=true]{background:#423041;border-color:#ffcc99;color:#ffe6ac}
+.bar .lasso[aria-pressed=true],.bar .auto-spin[aria-pressed=true]{background:#423041;border-color:#ffcc99;color:#ffe6ac}
 .bar h1{min-width:0;line-height:1.2;overflow-wrap:anywhere;font-size:clamp(.875rem,4.3vw,1.1rem);margin:0;padding:6px 8px;border-radius:7px;background:#121014c9}
 .angle{position:relative;isolation:isolate;display:flex;flex:none;padding:2px;border:1px solid #ffffff55;border-radius:28px;background:#161218f5;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
 .angle::before{box-sizing:border-box;content:"";position:absolute;z-index:-1;pointer-events:none;inset:2px auto 2px 2px;width:calc(50% - 2px);border-radius:22px;border:1px solid #fff1cc;background:#ffe6ac;box-shadow:0 0 12px #ffe6ac55;transform:translateX(var(--travel,0%));transition:transform .18s ease-out}
@@ -40,6 +40,9 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #hint.is-visible{opacity:1}
 #hint svg{width:26px;height:26px;flex:none}
 @media(prefers-reduced-motion:reduce){#hint,.angle::before{transition:none}}
+h1 small{font-size:.67em;color:#bca780;white-space:nowrap;margin-left:.3em;font-weight:500;position:relative}
+.shape{position:absolute;top:50%;left:-4px;width:calc(100% + 8px);height:36px;transform:translateY(-50%);opacity:0;pointer-events:auto;cursor:pointer;font-size:16px}
+h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
 </style></head>
 <body>
 <main id="stage" data-angle="level" data-lasso="off">
@@ -50,7 +53,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
     <path class="selection-base edge-base" id="edge-base"/><path class="selection-ants edge-ants" id="edge-ants"/>
   </svg>
   <p id="status" role="status">画像を読み込み中…</p>
-  <header class="bar"><h1>エスパー少女</h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-label="投げ縄" title="投げ縄" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7.8 15.1c-3.9-1-5.5-3.1-4.7-5.5 1-3.2 6-5.3 10.6-4.7 4.2.5 6.2 2.4 5.8 4.9-.5 2.8-4.6 5.1-9 5.4-1.1.1-1.8-.3-1.6-1.1.3-1 1.6-1 2 .1.5 1.2-.8 3.1-2 4.2-.7.7-.2 1.8 1 1.7l7-.8"/></svg></button></div></header>
+  <header class="bar"><h1>エスパー少女 <small><span id="shape-label" aria-hidden="true">四角形</span><select id="shape" class="shape" aria-label="画像の形"><option value="3">三角形</option><option value="4" selected>四角形</option><option value="5">五角形</option><option value="6">六角形</option></select></small></h1><div class="controls"><div class="angle" id="angle-control" role="group" aria-label="画像の角度"><button type="button" id="level" aria-pressed="true">水平</button><button type="button" id="free" aria-pressed="false">自由</button></div><button type="button" class="lasso" id="lasso" aria-label="投げ縄" title="投げ縄" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7.8 15.1c-3.9-1-5.5-3.1-4.7-5.5 1-3.2 6-5.3 10.6-4.7 4.2.5 6.2 2.4 5.8 4.9-.5 2.8-4.6 5.1-9 5.4-1.1.1-1.8-.3-1.6-1.1.3-1 1.6-1 2 .1.5 1.2-.8 3.1-2 4.2-.7.7-.2 1.8 1 1.7l7-.8"/></svg></button><button class="auto-spin" id="auto-spin" type="button" aria-label="自動回転と拡大縮小" title="自動回転と拡大縮小" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 7.5a8 8 0 1 0 .45 8.25M20 3.5V8h-4.5"/></svg></button></div></header>
   <p id="hint" aria-hidden="true">
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
@@ -63,9 +66,18 @@ const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
 const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const selection=$("selection"),tethers=[$("tether-base"),$("tether-ants")],edges=[$("edge-base"),$("edge-ants")];
-const primary=[[0,0],[1,1],[2,2],[3,3]];
-const quarterTurns=[[1,0,0,1],[0,1,-1,0],[-1,0,0,-1],[0,-1,1,0]];
-let transferTurns=[0,1,2,3],lassoOn=false;
+const shapeControl=$("shape"),TAU=Math.PI*2;
+const square=[[0,0],[1,0],[1,1],[0,1]];
+const supportedSides=new Set([3,4,5,6]);
+function shapeVertices(n){
+  if(n===4)return square;
+  return Array.from({length:n},(_,i)=>{
+    const turn=-Math.PI/2+i*TAU/n;
+    return [.5+.5*Math.cos(turn),.5+.5*Math.sin(turn)];
+  });
+}
+let N=4,vertices=shapeVertices(N),primary=vertices.map((_,i)=>[i,i]);
+let transferTurns=vertices.map((_,i)=>i),lassoOn=false;
 let branches=[],previousCorners=null,mirrorField=null;
 const branchPaths=[$("branch-base"),$("branch-ants")];
 const lasso=$("lasso");
@@ -84,34 +96,57 @@ lasso.addEventListener("click",()=>{
 });
 function beginFreeSession(){
   branches=[];previousCorners=null;mirrorField=null;
-  transferTurns=[0,1,2,3];
-  for(let i=3;i>0;i--){
+  transferTurns=vertices.map((_,i)=>i);
+  for(let i=N-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [transferTurns[i],transferTurns[j]]=[transferTurns[j],transferTurns[i]];
   }
 }
-function getImageCorners(width,height,x,y){
-  const c=Math.cos(angle),sin=Math.sin(angle);
-  // Same corner order as the screen anchors, even when rotation crosses them.
-  return [[0,0],[width,0],[width,height],[0,height]]
-    .map(([px,py])=>[x+px*c-py*sin,y+px*sin+py*c]);
+function viewportAnchors(){
+  if(N===3)return [[w/2,0],[w,h],[0,h]];
+  if(N===5)return [[w/2,0],[w,0],[w,h],[0,h],[0,0]];
+  if(N===6)return [[w/2,0],[w,0],[w,h],[w/2,h],[0,h],[0,0]];
+  return [[0,0],[w,0],[w,h],[0,h]];
 }
-// Every outline uses only existing guide lines, the screen border, or
-// the image perimeter. The even-odd clip resolves their intersections
-// locally: each resulting cell gets its own overlap parity.
+shapeControl.addEventListener("change",()=>{
+  const next=Number(shapeControl.value);
+  if(!supportedSides.has(next)||next===N)return;
+  $("shape-label").textContent=shapeControl.selectedOptions[0].textContent;
+  N=next;vertices=shapeVertices(N);primary=vertices.map((_,i)=>[i,i]);
+  beginFreeSession();
+  requestDraw();
+});
+function getImageCorners(width,height,x,y){
+  const c=Math.cos(angle),sn=Math.sin(angle);
+  const size=Math.min(width,height);
+  return vertices.map(([u,v])=>{
+    const px=N===4?width*u:width/2+size*(u-.5);
+    const py=N===4?height*v:height/2+size*(v-.5);
+    return [x+px*c-py*sn,y+px*sn+py*c];
+  });
+}
+function cycleMean(points){
+  return points.reduce(([x,y],p)=>[x+p[0]/points.length,y+p[1]/points.length],[0,0]);
+}
+function addPolygon(points){
+  ctx.moveTo(...points[0]);
+  for(const p of points.slice(1))ctx.lineTo(...p);
+  ctx.closePath();
+}
 function selectionRegions(attachedCorners,screenCorners){
-  const regions=[[0,1],[2,3]].map(([i,j])=>[
-    screenCorners[i],screenCorners[j],attachedCorners[j],attachedCorners[i]
-  ]);
+  const regions=[];
+  // Place excluded panels symmetrically for each perimeter.
+  const panels=N===3?[[1,2]]:N===4?[[1,2],[3,0]]:N===5?[[1,2],[3,4]]:[[1,2],[4,5]];
+  for(const [i,j] of panels){
+    regions.push([screenCorners[i],screenCorners[j],attachedCorners[j],attachedCorners[i]]);
+  }
   for(const [anchor,tip] of branches){
     const route=[screenCorners[anchor],attachedCorners[anchor]];
-    const steps=(tip-anchor+4)%4;
-    // Follow the shorter rim route, never cut across the image with an
-    // invisible diagonal. Opposite corners take a fixed rim direction.
-    const direction=steps===3?-1:1;
-    for(let corner=anchor;corner!==tip;){
-      corner=(corner+direction+4)%4;
-      route.push(attachedCorners[corner]);
+    const steps=(tip-anchor+N)%N;
+    const direction=steps>N/2?-1:1;
+    for(let i=anchor;i!==tip;){
+      i=(i+direction+N)%N;
+      route.push(attachedCorners[i]);
     }
     regions.push(route);
   }
@@ -127,36 +162,31 @@ function clipSelection(attachedCorners,screenCorners){
   }
   ctx.clip("evenodd");
 }
-function drawTransfers(imageCorners,x,y){
+function drawTransfers(imageCorners){
+  const [cx,cy]=cycleMean(imageCorners);
+  const width=photo.naturalWidth*s,height=photo.naturalHeight*s;
   ctx.save();
-  // Within the shared selection, transfers fill only the area outside the photo.
-  ctx.beginPath();
-  ctx.rect(0,0,w,h);
-  ctx.moveTo(...imageCorners[0]);
-  for(let i=1;i<4;i++)ctx.lineTo(...imageCorners[i]);
-  ctx.closePath();
-  ctx.clip("evenodd");
-  ctx.globalAlpha=.47;
-  ctx.imageSmoothingEnabled=false;
-  const pw=photo.naturalWidth,ph=photo.naturalHeight;
-  const sw=Math.ceil(pw*.36),sh=Math.ceil(ph*.36);
-  const insetX=Math.round(pw*.14),insetY=Math.round(ph*.14);
-  const strips=[[0,0,pw,sh,0,insetY],[pw-sw,0,sw,ph,-insetX,0],
-    [0,ph-sh,pw,sh,0,-insetY],[0,0,sw,ph,insetX,0]];
-  const cx=(imageCorners[0][0]+imageCorners[2][0])/2;
-  const cy=(imageCorners[0][1]+imageCorners[2][1])/2;
-  for(let i=0;i<4;i++){
-    const [ax,ay]=imageCorners[i],[bx,by]=imageCorners[(i+1)%4];
-    const len=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/len,uy=(by-ay)/len;
-    // The edge reflects a rotated strip sampled slightly inside the source image.
+  ctx.beginPath();ctx.rect(0,0,w,h);addPolygon(imageCorners);ctx.clip("evenodd");
+  ctx.imageSmoothingEnabled=false;ctx.globalAlpha=.55;
+  const reach=3*(w+h+Math.abs(cx)+Math.abs(cy)+width+height);
+  for(let i=0;i<N;i++){
+    const [ax,ay]=imageCorners[i],[bx,by]=imageCorners[(i+1)%N];
+    const len=Math.hypot(bx-ax,by-ay);
+    if(len<.001)continue;
+    const ux=(bx-ax)/len,uy=(by-ay)/len;
     const m=2*ux*ux-1,n=2*ux*uy,q=2*uy*uy-1;
+    const k=reach/Math.max(1,len);
     ctx.save();
+    // Give each mirrored fragment its own wedge, without bleeding onto the original.
+    ctx.beginPath();addPolygon([[cx,cy],[cx+(ax-cx)*k,cy+(ay-cy)*k],[cx+(bx-cx)*k,cy+(by-cy)*k]]);
+    ctx.clip();
     ctx.transform(m,n,n,q,ax-m*ax-n*ay,ay-n*ax-q*ay);
-    const turn=transferTurns[i];
-    ctx.translate(cx,cy);ctx.transform(...quarterTurns[turn],0,0);ctx.translate(-cx,-cy);
-    ctx.translate(x,y);ctx.rotate(angle);
-    const [dx,dy,dw,dh,ix,iy]=strips[(i-turn+4)%4];
-    ctx.drawImage(photo,dx+ix,dy+iy,dw,dh,dx*s,dy*s,dw*s,dh*s);
+    ctx.translate(cx,cy);ctx.rotate(angle+transferTurns[i]*TAU/N);
+    const side=Math.min(photo.naturalWidth,photo.naturalHeight)*.58;
+    const sx=(photo.naturalWidth-side)*(.18+.64*((i*(N===3||N===5?2:5))%N)/(N-1));
+    const sy=(photo.naturalHeight-side)*(.18+.64*((i*(N%3===0?1:3))%N)/(N-1));
+    const d=Math.max(width,height)*1.42;
+    ctx.drawImage(photo,sx,sy,side,side,-d/2,-d/2,d,d);
     ctx.restore();
   }
   ctx.restore();
@@ -184,13 +214,16 @@ function growConnections(imageCorners,screenCorners){
   if(!before||!imageCorners.some((p,i)=>Math.hypot(p[0]-before[i][0],p[1]-before[i][1])>.02*dpr))return;
   const lines=[...primary,...branches];
   const tolerance=7*dpr;
-  for(let j=0;j<4;j++){
+  const connected=new Set(lines.map(([a,b])=>a*N+b));
+  for(let j=0;j<N;j++){
     const point=imageCorners[j];
     if(Math.max(before[j][0],point[0])<0||Math.min(before[j][0],point[0])>w||
        Math.max(before[j][1],point[1])<0||Math.min(before[j][1],point[1])>h)continue;
     for(const [i,k] of lines){
-      if(k===j||primary[i][1]===j||branches.some(([a,b])=>i===a&&j===b))continue;
-      if(touchedLine(screenCorners[i],before[k],imageCorners[k],before[j],point,tolerance))branches.push([i,j]);
+      if(k===j||connected.has(i*N+j))continue;
+      if(touchedLine(screenCorners[i],before[k],imageCorners[k],before[j],point,tolerance)){
+        branches.push([i,j]);connected.add(i*N+j);
+      }
     }
   }
 }
@@ -198,8 +231,8 @@ function makeMirrorField(){
   const tile=document.createElement("canvas");tile.width=tile.height=512;
   const t=tile.getContext("2d",{alpha:false}),size=tile.width/2;
   const side=Math.floor(Math.min(photo.naturalWidth,photo.naturalHeight)*.58);
-  const sx=Math.round((photo.naturalWidth-side)*(.26+transferTurns[1]*.15));
-  const sy=Math.round((photo.naturalHeight-side)*(.25+transferTurns[0]*.16));
+  const sx=Math.round((photo.naturalWidth-side)*(.26+transferTurns[1]*.45/(N-1)));
+  const sy=Math.round((photo.naturalHeight-side)*(.25+transferTurns[0]*.48/(N-1)));
   const stamp=()=>t.drawImage(photo,sx,sy,side,side,0,0,size,size);
   t.imageSmoothingEnabled=true;
   for(let row=0;row<2;row++)for(let col=0;col<2;col++){
@@ -217,14 +250,20 @@ function makeMirrorField(){
 function drawMirrorField(imageCorners){
   mirrorField??=makeMirrorField();
   if(!mirrorField)return;
-  const cx=(imageCorners[0][0]+imageCorners[2][0])/2,cy=(imageCorners[0][1]+imageCorners[2][1])/2;
-  const size=clamp(Math.min(w,h)*.62,180*dpr,440*dpr),factor=size/512;
-  const reach=(Math.hypot(w,h)+size*2)/factor;
+  const [cx,cy]=cycleMean(imageCorners);
+  // Match the photo zoom while retaining the original tile size at fit.
+  const baseSize=clamp(Math.min(w,h)*.62,180*dpr,440*dpr);
+  const size=baseSize*(s/fitScale()),factor=size/512;
+  const reach=Math.hypot(w,h)/factor;
+  const ox=(cx-w/2)*.32,oy=(cy-h/2)*.32;
+  const turn=angle+Math.PI/4,c=Math.cos(turn),sn=Math.sin(turn);
+  // Keep the fill centered on the viewport without snapping the pattern phase.
+  const px=(-ox*c-oy*sn)/factor,py=(ox*sn-oy*c)/factor;
   ctx.save();
-  ctx.translate(w/2+(cx-w/2)*.32%size,h/2+(cy-h/2)*.32%size);
-  ctx.rotate(angle+Math.PI/4);ctx.scale(factor,factor);
+  ctx.translate(w/2+ox,h/2+oy);
+  ctx.rotate(turn);ctx.scale(factor,factor);
   ctx.imageSmoothingEnabled=true;ctx.fillStyle=mirrorField;
-  ctx.fillRect(-reach,-reach,2*reach,2*reach);
+  ctx.fillRect(px-reach,py-reach,2*reach,2*reach);
   ctx.restore();
 }
 function drawSelection(imageCorners,attachedCorners,screenCorners){
@@ -235,14 +274,47 @@ function drawSelection(imageCorners,attachedCorners,screenCorners){
   for(const p of tethers)p.setAttribute("d",tetherPath);
   for(const p of edges)p.setAttribute("d",edgePath);
 }
-function draw(){
+const spinButton=$("auto-spin");
+let spin=null;
+function stopSpin(){
+  spin=null;
+  spinButton.setAttribute("aria-pressed","false");
+}
+spinButton.addEventListener("click",()=>{
+  if(spin){stopSpin();return;}
+  if(!photo)return;
+  if(locked)setAngleMode(false);
+  spin={base:s,seconds:0,last:null};
+  fitMode=false;
+  spinButton.setAttribute("aria-pressed","true");
+  requestDraw();
+});
+function advanceSpin(now){
+  if(spin.last===null){spin.last=now;return;}
+  const dt=clamp((now-spin.last)/1000,0,.05);
+  spin.last=now;
+  spin.seconds+=dt;
+  const mx=photo.naturalWidth/2,my=photo.naturalHeight/2;
+  const cx=tx+s*(mx*Math.cos(angle)-my*Math.sin(angle));
+  const cy=ty+s*(mx*Math.sin(angle)+my*Math.cos(angle));
+  const phase=TAU*spin.seconds/15;
+  const swell=(1-Math.cos(phase))/2;
+  // Treat the size at the moment of tapping as the largest size.
+  const end=Math.max(.01,spin.base/1.38);
+  s=spin.base+(end-spin.base)*swell;
+  angle=(angle+dt*TAU/24)%TAU;
+  tx=cx-s*(mx*Math.cos(angle)-my*Math.sin(angle));
+  ty=cy-s*(mx*Math.sin(angle)+my*Math.cos(angle));
+}
+function draw(now){
   frame=0;
+  if(spin)advanceSpin(now);
   ctx.fillStyle="#101013";ctx.fillRect(0,0,w,h);
   if(photo){
     const width=photo.naturalWidth*s,height=photo.naturalHeight*s;
     const x=Math.round(tx),y=Math.round(ty);
     const imageCorners=getImageCorners(width,height,x,y);
-    const screenCorners=[[0,0],[w,0],[w,h],[0,h]];
+    const screenCorners=viewportAnchors();
     const attachedCorners=imageCorners;
     const active=lassoOn&&!locked;
     ctx.save();
@@ -253,17 +325,25 @@ function draw(){
       drawMirrorField(imageCorners);
     }
     ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.beginPath();addPolygon(imageCorners);ctx.clip();
     ctx.translate(x,y);ctx.rotate(angle);
     ctx.drawImage(photo,0,0,width,height);ctx.restore();
-    if(active)drawTransfers(imageCorners,x,y);
+    if(active)drawTransfers(imageCorners);
     ctx.restore();
     if(active)drawSelection(imageCorners,attachedCorners,screenCorners);
   }
+  if(spin)requestDraw();
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(draw);}
-function fit(){
+let fitRight=0;
+function fitScale(){
   const pad=Math.round(4*dpr);
-  s=Math.max(.01,Math.min((w-2*pad)/photo.naturalWidth,(h-2*pad)/photo.naturalHeight));
+  // With the image centered, size its right edge 8 CSS px left of the spin control.
+  const width=Math.min(w-2*pad,2*Math.max(w*.18,fitRight-w/2));
+  return Math.max(.01,Math.min(width/photo.naturalWidth,(h-2*pad)/photo.naturalHeight));
+}
+function fit(){
+  s=fitScale();
   tx=(w-photo.naturalWidth*s)/2;ty=(h-photo.naturalHeight*s)/2;
 }
 function resize(){
@@ -271,6 +351,8 @@ function resize(){
   const nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));
   if(nw===w&&nh===h&&d===dpr)return;
   tx+=(nw-w)/2;ty+=(nh-h)/2;w=nw;h=nh;dpr=d;canvas.width=w;canvas.height=h;
+  const button=spinButton.getBoundingClientRect();
+  fitRight=(button.left+button.width/2-r.left-8)*w/Math.max(1,r.width);
   selection.setAttribute("viewBox",`0 0 ${w} ${h}`);
   if(photo&&fitMode)fit();points.clear();pinch=null;previousCorners=null;requestDraw();
 }
@@ -281,6 +363,7 @@ function measures(){
 }
 canvas.addEventListener("pointerdown",e=>{
   if(!photo||e.pointerType!=="touch"||points.size>=2)return;
+  if(spin)stopSpin();
   canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,rel(e));
   if(points.size===2)pinch={...measures(),s,tx,ty,angle};
 });
@@ -303,6 +386,7 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
   if(points.delete(e.pointerId))pinch=null;
 });
 function setAngleMode(horizontal){
+  if(horizontal&&spin)stopSpin();
   if(!horizontal&&locked){
     beginFreeSession();
     lassoOn=true;
