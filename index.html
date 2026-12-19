@@ -43,6 +43,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 h1 small{font-size:.67em;color:#bca780;white-space:nowrap;margin-left:.3em;font-weight:500;position:relative}
 .shape{position:absolute;top:50%;left:-4px;width:calc(100% + 8px);height:36px;transform:translateY(-50%);opacity:0;pointer-events:auto;cursor:pointer;font-size:16px}
 h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
+#bgm-toggle{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:2;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #ffffff45;border-radius:50%;background:#161218e8;color:#e7dce7;cursor:pointer;touch-action:manipulation}
+#bgm-toggle[aria-pressed=true]{color:#ffe6ac}
+#bgm-toggle:focus-visible{outline:2px solid #ffe6ac;outline-offset:3px}
+#bgm-toggle svg{width:21px;height:21px;pointer-events:none}
+#bgm-toggle[aria-pressed=true] .mute{display:none}
 </style></head>
 <body>
 <main id="stage" data-angle="level" data-lasso="off">
@@ -58,10 +63,42 @@ h1 small:has(.shape:focus-visible){outline:2px solid #ffb4a4;outline-offset:3px}
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19l10-10M7 15v6h6M15 7h6v6"/><circle cx="14" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     <span id="hint-text">2本指で拡大・縮小</span>
   </p>
+  <audio id="bgm" src="./graphite-orbit.mp3" preload="auto" loop playsinline></audio>
+  <button id="bgm-toggle" type="button" aria-label="BGM" title="BGMを再生" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18V6l9-2v12M10 18c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Zm9-2c0 1.1-1.2 2-2.7 2s-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2Z"/><path class="mute" d="m4 4 16 16"/></svg></button>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=canvas.getContext("2d",{alpha:false}),hint=$("hint"),status=$("status");
+const bgm=$("bgm"),bgmToggle=$("bgm-toggle");
+let bgmEnabled=true;
+function syncBgm(){
+  const playing=!bgm.paused;
+  bgmToggle.setAttribute("aria-pressed",String(playing));
+  bgmToggle.title=playing?"BGMを停止":"BGMを再生";
+}
+function playBgm(){
+  if(!bgmEnabled||document.hidden||!bgm.paused)return;
+  // Sound may require a gesture; the document handlers below retry on interaction.
+  bgm.play().catch(syncBgm);
+}
+for(const event of ["play","pause","error"])bgm.addEventListener(event,syncBgm);
+bgmToggle.addEventListener("click",()=>{
+  if(bgm.paused){bgmEnabled=true;playBgm();}
+  else{bgmEnabled=false;bgm.pause();}
+});
+function unlockBgm(event){
+  if(!bgmToggle.contains(event.target))playBgm();
+}
+for(const event of ["pointerup","touchend","click","keydown"]){
+  document.addEventListener(event,unlockBgm,{capture:true,passive:true});
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)bgm.pause();
+  else playBgm();
+});
+window.addEventListener("pagehide",()=>bgm.pause());
+window.addEventListener("pageshow",playBgm);
+playBgm();
 const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$("hint-text");
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
 const points=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
