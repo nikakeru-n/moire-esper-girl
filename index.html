@@ -403,12 +403,12 @@ function advanceSpin(now){
   const mx=photo.naturalWidth/2,my=photo.naturalHeight/2;
   const cx=tx+s*(mx*Math.cos(angle)-my*Math.sin(angle));
   const cy=ty+s*(mx*Math.sin(angle)+my*Math.cos(angle));
-  const phase=TAU*spin.seconds/38;
+  const phase=TAU*spin.seconds/50;
   const swell=(1-Math.cos(phase))/2;
   // Treat the size at the moment of tapping as the largest size.
   const end=Math.max(.01,spin.base/1.38);
   s=spin.base+(end-spin.base)*swell;
-  angle=(angle+dt*TAU/38)%TAU;
+  angle=(angle+dt*TAU/45)%TAU;
   tx=cx-s*(mx*Math.cos(angle)-my*Math.sin(angle));
   ty=cy-s*(mx*Math.sin(angle)+my*Math.cos(angle));
 }
