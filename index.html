@@ -74,7 +74,7 @@ const $=id=>document.getElementById(id),canvas=$("view"),stage=$("stage"),ctx=ca
 const bgm=$("bgm"),bgmToggle=$("bgm-toggle"),bgmHint=$("bgm-hint");
 const MusicContext=window.AudioContext||window.webkitAudioContext;
 let bgmEnabled=true,bgmContext=null,bgmBuffer=null,bgmLoad=null,bgmSource=null;
-let bgmOffset=0,bgmFallback=!MusicContext;
+let bgmOffset=0,bgmFallback=!MusicContext,bgmPageActive=true;
 function syncBgm(){
   bgmToggle.setAttribute("aria-pressed",String(bgmEnabled));
   bgmToggle.title=bgmEnabled?"BGMをオフにする":"BGMをオンにする";
@@ -84,7 +84,7 @@ function playbackHint(){
 }
 function startBgmBuffer(){
   const ctx=bgmContext;
-  if(!bgmEnabled||document.hidden||bgmSource||!bgmBuffer||ctx.state!=="running")return;
+  if(!bgmEnabled||!bgmPageActive||document.hidden||bgmSource||!bgmBuffer||!ctx||ctx.state!=="running")return;
   const node=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime;
   const loopLength=Math.min(38,bgmBuffer.duration);
   node.buffer=bgmBuffer;
@@ -105,27 +105,37 @@ function playFallback(){
     if(error.name==="NotAllowedError")playbackHint();
   });
 }
-function playBgm(){
-  if(!bgmEnabled||document.hidden)return;
+function playBgm(fromGesture=false){
+  if(!bgmEnabled||!bgmPageActive||document.hidden)return;
   if(bgmFallback){playFallback();return;}
   try{
+    if(bgmContext&&(bgmContext.state==="closed"||(fromGesture===true&&bgmContext.state==="interrupted"))){
+      pauseBgm();
+      const old=bgmContext;bgmContext=null;bgmLoad=null;
+      try{old.close().catch(()=>{});}catch{}
+    }
     if(!bgmContext){
       bgmContext=new MusicContext();
-      bgmContext.addEventListener("statechange", startBgmBuffer);
+      const current=bgmContext;
+      current.addEventListener("statechange",()=>{
+        if(bgmContext!==current)return;
+        if(current.state==="running")startBgmBuffer();
+        else pauseBgm();
+      });
     }
     const ctx=bgmContext;
     if(ctx.state!=="running"){
       playbackHint();
       ctx.resume().then(startBgmBuffer).catch(playbackHint);
     }
-    if(!bgmLoad){
+    if(!bgmBuffer&&!bgmLoad){
       const get=url=>fetch(url).then(response=>{
         if(!response.ok)throw Error("BGM unavailable");
         return response.arrayBuffer();
       }).then(bytes=>ctx.decodeAudioData(bytes));
       bgmLoad=get("./graphite-orbit.flac").catch(()=>get("./graphite-orbit.mp3"))
-        .then(buffer=>{bgmBuffer=buffer;startBgmBuffer();})
-        .catch(()=>{bgmFallback=true;if(bgmEnabled&&!document.hidden)playFallback();});
+        .then(buffer=>{if(bgmContext===ctx){bgmBuffer=buffer;startBgmBuffer();}})
+        .catch(()=>{if(bgmContext===ctx){bgmFallback=true;if(bgmEnabled&&bgmPageActive&&!document.hidden)playFallback();}});
     }
     startBgmBuffer();
   }catch{
@@ -147,26 +157,28 @@ function pauseBgm(){
   }
   bgm.pause();
 }
-bgmToggle.addEventListener("click",()=>{
+bgmToggle.addEventListener("click",event=>{
   bgmEnabled=!bgmEnabled;
   syncBgm();
-  if(bgmEnabled)playBgm();
+  if(bgmEnabled)playBgm(event.isTrusted===true);
   else{bgmHint.hidden=true;pauseBgm();}
 });
-canvas.addEventListener("click",playBgm);
-canvas.addEventListener("touchend",playBgm,{passive:true});
 function unlockBgm(event){
-  if(!bgmToggle.contains(event.target))playBgm();
+  if(!bgmToggle.contains(event.target))playBgm(event.isTrusted===true);
 }
 for(const event of ["pointerup","touchend","click","keydown"]){
   document.addEventListener(event,unlockBgm,{capture:true,passive:true});
 }
+function releaseBgmOutput(){
+  pauseBgm();
+  try{if(bgmContext?.state==="running")bgmContext.suspend().catch(()=>{});}catch{}
+}
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden)pauseBgm();
+  if(document.hidden)releaseBgmOutput();
   else playBgm();
 });
-window.addEventListener("pagehide",pauseBgm);
-window.addEventListener("pageshow",playBgm);
+window.addEventListener("pagehide",()=>{bgmPageActive=false;releaseBgmOutput();});
+window.addEventListener("pageshow",()=>{bgmPageActive=true;playBgm();});
 playBgm();
 const level=$("level"),free=$("free"),angleControl=$("angle-control"),hintText=$("hint-text");
 let photo=null,dpr=1,w=0,h=0,s=1,tx=0,ty=0,angle=0,locked=true,fitMode=true,frame=0,pinch=null;
